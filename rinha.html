@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RINHA EVOLUTION: MVP Mobile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Roboto:wght@400;700;900&display=swap');
+
+        body { 
+            font-family: 'Roboto', sans-serif; 
+            overscroll-behavior-y: none;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        h1, h2, h3, .font-display { font-family: 'Black Ops One', cursive; }
+
+        /* --- ANIMAÇÕES --- */
+        @keyframes attack-l { 0% { transform: translateX(0) scale(1); } 50% { transform: translateX(60px) scale(1.2); } 100% { transform: translateX(0) scale(1); } }
+        @keyframes attack-r { 0% { transform: translateX(0) scaleX(-1) scale(1); } 50% { transform: translateX(-60px) scaleX(-1) scale(1.2); } 100% { transform: translateX(0) scaleX(-1) scale(1); } }
+        @keyframes damage-shake { 0%, 100% { filter: brightness(1); transform: translate(0,0); } 20% { filter: sepia(1) hue-rotate(-50deg) saturate(5); transform: translate(-8px, 8px); } 40% { filter: sepia(1) hue-rotate(-50deg) saturate(5); transform: translate(8px, -8px); } }
+        @keyframes victory-jump { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-20px) scale(1.1); filter: drop-shadow(0 0 10px gold); } }
+        
+        @keyframes knockout-l {
+            0% { transform: rotate(0) translateY(0); filter: grayscale(0); }
+            20% { transform: rotate(-20deg) translateY(-20px) translateX(-20px); filter: grayscale(0.5); }
+            40% { transform: rotate(-45deg) translateY(0px) translateX(-30px); }
+            100% { transform: rotate(-90deg) translateY(40px) translateX(-40px); filter: grayscale(1) brightness(0.6) contrast(1.2); opacity: 0.8; }
+        }
+        @keyframes knockout-r {
+            0% { transform: scaleX(-1) rotate(0) translateY(0); filter: grayscale(0); }
+            20% { transform: scaleX(-1) rotate(20deg) translateY(-20px) translateX(-20px); filter: grayscale(0.5); }
+            40% { transform: scaleX(-1) rotate(45deg) translateY(0px) translateX(-30px); }
+            100% { transform: scaleX(-1) rotate(90deg) translateY(40px) translateX(-40px); filter: grayscale(1) brightness(0.6) contrast(1.2); opacity: 0.8; }
+        }
+        @keyframes dizzy {
+            0% { transform: rotate(0deg) translateY(0); filter: grayscale(0.5); }
+            25% { transform: rotate(-5deg) translateY(5px); }
+            75% { transform: rotate(5deg) translateY(5px); }
+            100% { transform: rotate(0deg) translateY(0); filter: grayscale(0.5); }
+        }
+
+        .anim-atk-l { animation: attack-l 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .anim-atk-r { animation: attack-r 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .anim-hit { animation: damage-shake 0.3s; }
+        .anim-winner-l { animation: victory-jump 0.8s infinite; }
+        .anim-winner-r { animation: victory-jump 0.8s infinite; transform-origin: bottom center; }
+        .anim-ko-l { animation: knockout-l 0.6s forwards ease-in; }
+        .anim-ko-r { animation: knockout-r 0.6s forwards ease-in; }
+        .anim-dizzy-l { animation: dizzy 2s infinite ease-in-out; }
+        .anim-dizzy-r { animation: dizzy 2s infinite ease-in-out; transform-origin: bottom center; }
+        .anim-flash { animation: flash-arena 0.5s forwards; pointer-events: none; }
+        .anim-float { animation: float-ui 3s ease-in-out infinite; }
+        @keyframes flash-arena { 0% { background-color: white; opacity: 1; } 100% { background-color: transparent; opacity: 0; } }
+        @keyframes float-ui { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+        /* Estilos de Arena */
+        .arena-volcano { background: radial-gradient(circle at center, #7f1d1d 0%, #2a0a0a 100%); }
+        .arena-water { background: radial-gradient(circle at center, #0284c7 0%, #082f49 100%); }
+        .arena-earth { background: radial-gradient(circle at center, #4d7c0f 0%, #1a2e05 100%); }
+        .arena-air { background: radial-gradient(circle at center, #7dd3fc 0%, #0c4a6e 100%); }
+
+        /* Dano Flutuante */
+        .damage-number {
+            position: absolute; font-family: 'Black Ops One', cursive; font-size: 2.5rem; color: #ffeb3b;
+            text-shadow: 3px 3px 0 #ff0000; pointer-events: none; animation: floatUp 0.8s forwards;
+            z-index: 50; width: 100px; text-align: center;
+        }
+        .damage-crit { font-size: 3.5rem; color: #ffffff; text-shadow: 0 0 10px #ff0000, 3px 3px 0 #000; }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 0; }
+            20% { transform: translateY(-30px) scale(1.2); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1); opacity: 0; }
+        }
+
+        /* UI Helpers */
+        .btn-glass { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.2); }
+        .btn-glass-selected { background: rgba(255, 255, 255, 0.25); border-color: rgba(255, 255, 255, 0.8); box-shadow: 0 0 15px rgba(255, 255, 255, 0.3); }
+        .modal-base { transition: all 0.3s ease-out; }
+        .modal-hidden { opacity: 0; pointer-events: none; transform: scale(0.95); }
+        .modal-visible { opacity: 1; pointer-events: auto; transform: scale(1); }
+        
+        /* Moeda */
+        .coin-icon { color: #ffd700; text-shadow: 0 0 5px rgba(255, 215, 0, 0.5); }
+    </style>
+</head>
+<body class="bg-slate-950 min-h-screen text-slate-100 selection:bg-yellow-500 selection:text-black flex flex-col">
+
+    <!-- GAME STATE: SELECTION SCREEN -->
+    <div id="screen-selection" class="flex-1 flex flex-col w-full max-w-5xl mx-auto p-4 md:p-6 pb-28 md:pb-6 transition-all duration-300">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-4 gap-2">
+            <div>
+                <h1 class="text-xl md:text-3xl italic bg-gradient-to-r from-yellow-400 to-red-500 bg-clip-text text-transparent leading-none font-black tracking-tighter">RINHA EVOLUTION</h1>
+                <p class="text-[10px] text-slate-500 font-bold tracking-widest uppercase">Mobile Edition</p>
+            </div>
+            
+            <div class="flex gap-2 items-center">
+                <!-- Wallet Button -->
+                <button onclick="toggleWalletModal()" class="bg-slate-900 border border-slate-700 rounded-full px-3 py-1 flex items-center gap-2 hover:bg-slate-800 transition-colors">
+                    <i class="fas fa-wallet text-slate-400"></i>
+                    <span id="header-balance" class="font-mono font-bold text-yellow-400 text-sm">1000 RC</span>
+                </button>
+
+                <button onclick="toggleSettingsModal()" class="bg-slate-800 w-8 h-8 rounded-full border border-slate-700 text-slate-400 hover:text-white flex items-center justify-center">
+                    <i class="fas fa-cog"></i>
+                </button>
+                <button onclick="toggleRankModal()" class="bg-slate-800 w-8 h-8 rounded-full border border-slate-700 text-yellow-500 hover:text-white flex items-center justify-center">
+                    <i class="fas fa-trophy"></i>
+                </button>
+            </div>
+        </header>
+
+        <div class="flex-1 flex flex-col lg:flex-row gap-6">
+            <!-- PREVIEW -->
+            <div class="lg:w-1/2 flex flex-col">
+                <div class="bg-slate-900/50 rounded-2xl border border-slate-800 flex-1 relative overflow-hidden min-h-[280px] flex flex-col items-center justify-center p-4 shadow-2xl">
+                    <div class="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-700 via-slate-900 to-slate-950"></div>
+                    <h2 id="preview-name" class="relative z-10 text-3xl md:text-5xl text-white mb-2 drop-shadow-lg text-center font-display">Galo Base</h2>
+                    <div class="relative z-10 flex gap-2 mb-4">
+                        <span id="preview-stat-base" class="px-3 py-1 rounded bg-slate-800 text-xs font-bold text-slate-300 border border-slate-700">FORÇA: ???</span>
+                        <span id="preview-stat-type" class="px-3 py-1 rounded bg-slate-800 text-xs font-bold text-slate-300 border border-slate-700">TIPO: ???</span>
+                    </div>
+                    <div id="selection-preview-avatar" class="relative z-10 w-40 h-40 md:w-56 md:h-56 filter drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)] anim-float transition-all duration-300">
+                        <div class="w-full h-full flex items-center justify-center text-slate-700"><i class="fas fa-question-circle text-6xl"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CONTROLES -->
+            <div class="lg:w-1/2 flex flex-col gap-4">
+                <!-- Linhagem -->
+                <div>
+                    <h3 class="text-xs text-yellow-500 font-bold mb-2 uppercase tracking-wider flex items-center gap-2">1. Linhagem</h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button onclick="selectElement('fire')" id="btn-fire" class="btn-glass p-2 rounded-xl flex flex-col items-center gap-1 transition-all active:scale-95"><span class="text-xl">🔥</span><div class="text-[10px] text-slate-300 font-bold">Fogo</div></button>
+                        <button onclick="selectElement('earth')" id="btn-earth" class="btn-glass p-2 rounded-xl flex flex-col items-center gap-1 transition-all active:scale-95"><span class="text-xl">🏔️</span><div class="text-[10px] text-slate-300 font-bold">Terra</div></button>
+                        <button onclick="selectElement('water')" id="btn-water" class="btn-glass p-2 rounded-xl flex flex-col items-center gap-1 transition-all active:scale-95"><span class="text-xl">🌊</span><div class="text-[10px] text-slate-300 font-bold">Água</div></button>
+                        <button onclick="selectElement('air')" id="btn-air" class="btn-glass p-2 rounded-xl flex flex-col items-center gap-1 transition-all active:scale-95"><span class="text-xl">🌪️</span><div class="text-[10px] text-slate-300 font-bold">Ar</div></button>
+                    </div>
+                </div>
+                
+                <!-- Pintura -->
+                <div>
+                    <div class="flex justify-between items-end mb-2">
+                        <h3 class="text-xs text-blue-400 font-bold uppercase tracking-wider flex items-center gap-2">2. Pintura</h3>
+                        <button onclick="toggleInfo()" class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400 hover:text-white"><i class="fas fa-info-circle"></i></button>
+                    </div>
+                    <div id="counter-info" class="hidden bg-slate-800 p-2 rounded mb-2 text-[10px] text-center text-slate-300 border border-slate-700">Vermelho > Azul > Verde > Amarelo > Vermelho</div>
+                    <div class="grid grid-cols-4 gap-3">
+                        <button onclick="selectColor('red')" id="btn-color-red" class="aspect-square rounded-full bg-gradient-to-br from-red-500 to-red-800 border-2 border-transparent shadow-lg transform active:scale-90 transition-all"></button>
+                        <button onclick="selectColor('blue')" id="btn-color-blue" class="aspect-square rounded-full bg-gradient-to-br from-blue-500 to-blue-800 border-2 border-transparent shadow-lg transform active:scale-90 transition-all"></button>
+                        <button onclick="selectColor('green')" id="btn-color-green" class="aspect-square rounded-full bg-gradient-to-br from-green-500 to-green-800 border-2 border-transparent shadow-lg transform active:scale-90 transition-all"></button>
+                        <button onclick="selectColor('yellow')" id="btn-color-yellow" class="aspect-square rounded-full bg-gradient-to-br from-yellow-400 to-yellow-700 border-2 border-transparent shadow-lg transform active:scale-90 transition-all"></button>
+                    </div>
+                </div>
+
+                <!-- APOSTA -->
+                <div>
+                    <h3 class="text-xs text-green-400 font-bold mb-2 uppercase tracking-wider flex items-center gap-2">3. Valor da Aposta (RC)</h3>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="selectBet(50)" id="btn-bet-50" class="btn-glass p-2 rounded-lg text-center font-mono font-bold text-yellow-400 border-slate-700 hover:border-yellow-500 transition-all">50</button>
+                        <button onclick="selectBet(100)" id="btn-bet-100" class="btn-glass p-2 rounded-lg text-center font-mono font-bold text-yellow-400 border-yellow-500 bg-white/10 transition-all">100</button>
+                        <button onclick="selectBet(500)" id="btn-bet-500" class="btn-glass p-2 rounded-lg text-center font-mono font-bold text-yellow-400 border-slate-700 hover:border-yellow-500 transition-all">500</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botão Iniciar -->
+        <div class="fixed bottom-0 left-0 w-full p-4 bg-gradient-to-t from-slate-950 to-transparent lg:static lg:bg-none lg:p-0 lg:mt-6 z-50">
+            <button id="btn-start" onclick="checkBalanceAndStart()" class="w-full max-w-5xl mx-auto py-4 bg-slate-800 text-slate-500 font-black text-xl uppercase tracking-widest rounded-2xl shadow-lg cursor-not-allowed transition-all border-b-4 border-slate-950 active:border-b-0 active:translate-y-1" disabled>Selecionar Galo</button>
+        </div>
+    </div>
+
+    <!-- GAME STATE: BATTLE ARENA -->
+    <div id="screen-battle" class="hidden relative h-[100dvh] w-full overflow-hidden flex flex-col bg-black">
+        <div id="arena-bg" class="absolute inset-0 z-0 transition-colors duration-300 arena-volcano opacity-80">
+            <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-30"></div>
+        </div>
+
+        <!-- OVERLAY: ROLETA -->
+        <div id="roulette-overlay" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/90 backdrop-blur-sm">
+            <p class="text-slate-400 text-sm uppercase tracking-widest mb-4 animate-pulse">Sorteando Arena...</p>
+            <div class="text-9xl mb-4 transition-transform duration-100" id="roulette-icon">❓</div>
+            <h2 class="text-4xl font-black text-white uppercase italic" id="roulette-name">---</h2>
+            <div id="roulette-flash" class="absolute inset-0 bg-white opacity-0 pointer-events-none"></div>
+        </div>
+
+        <!-- Top Bar -->
+        <div class="relative z-20 pt-4 px-4 flex justify-between items-start">
+            <div class="bg-black/40 backdrop-blur-md px-3 py-1 rounded-full border border-white/10 flex items-center gap-2">
+                <span id="arena-icon" class="text-lg">🌋</span>
+                <div class="flex flex-col">
+                    <span id="arena-name" class="text-xs font-bold text-white uppercase leading-none">Vulcânica</span>
+                    <span id="arena-bonus-desc" class="text-[10px] text-green-400 leading-none mt-0.5">Bonus: Fogo</span>
+                </div>
+            </div>
+            <!-- Botão desistir removido para evitar cheats no MVP, ou mantido como reset visual -->
+        </div>
+
+        <!-- Battle Stage -->
+        <div id="battle-stage" class="relative z-10 flex-1 flex flex-col justify-center items-center pb-20 w-full max-w-lg mx-auto opacity-0 transition-opacity duration-1000">
+            <div class="w-full px-8 flex flex-col items-end mb-8 relative">
+                <div class="flex items-center gap-3 mb-1 w-full justify-end">
+                    <div id="cpu-modifiers" class="flex gap-1"></div>
+                    <span id="cpu-name-display" class="font-display text-lg text-slate-200 shadow-black drop-shadow-md">CPU</span>
+                </div>
+                <div class="w-2/3 h-3 bg-slate-800/80 rounded-full border border-slate-600 overflow-hidden"><div id="c-hp-bar" class="h-full bg-gradient-to-l from-red-500 to-red-400 w-full transition-all duration-300"></div></div>
+                <div id="cpu-avatar" class="w-40 h-40 md:w-56 md:h-56 mt-[-10px] mr-[-10px] scale-x-[-1] transition-transform duration-300 relative z-10"></div>
+            </div>
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-0 opacity-20 pointer-events-none"><h1 class="text-9xl font-black text-white mix-blend-overlay italic">VS</h1></div>
+            <div class="w-full px-8 flex flex-col items-start mt-4 relative">
+                 <div id="player-avatar" class="w-44 h-44 md:w-60 md:h-60 mb-[-10px] ml-[-10px] transition-transform duration-300 relative z-20"></div>
+                <div class="flex items-center gap-3 mb-1 w-full mt-2">
+                    <span id="player-name-display" class="font-display text-xl text-white shadow-black drop-shadow-md">PLAYER</span>
+                    <div id="player-modifiers" class="flex gap-1"></div>
+                </div>
+                <div class="w-2/3 h-4 bg-slate-800/80 rounded-full border border-slate-600 overflow-hidden relative shadow-lg shadow-green-900/20"><div id="p-hp-bar" class="h-full bg-gradient-to-r from-green-500 to-green-400 w-full transition-all duration-300"></div></div>
+            </div>
+        </div>
+
+        <!-- RESULT MODAL -->
+        <div id="result-overlay" class="absolute inset-0 z-50 bg-black/95 flex items-center justify-center hidden backdrop-blur-xl p-4 overflow-y-auto">
+            <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-5 text-center shadow-2xl transform scale-90 transition-all duration-300 opacity-0" id="result-card">
+                <div id="result-icon" class="text-6xl mb-2 animate-bounce">🏆</div>
+                <h2 id="result-title" class="text-4xl font-black text-white mb-2 uppercase italic tracking-tighter">Vitória!</h2>
+                
+                <!-- Financial Result -->
+                <div class="bg-slate-800 rounded-xl p-3 mb-4 border border-yellow-500/30">
+                    <div class="text-xs text-slate-400 uppercase font-bold">Resultado Financeiro</div>
+                    <div id="financial-result" class="text-3xl font-mono font-bold text-yellow-400 mt-1">+180 RC</div>
+                    <div id="financial-detail" class="text-[10px] text-slate-500 mt-1">Aposta: 100 | Prêmio: 180 (Taxa 10%)</div>
+                </div>
+
+                <!-- Arena Info -->
+                <div class="bg-slate-800/50 rounded-lg p-2 mb-4 text-xs text-slate-400 flex items-center justify-center gap-2 border border-slate-700">
+                    <i class="fas fa-map-marker-alt"></i> Batalha na <span id="res-arena-name" class="font-bold text-white">---</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-slate-800 rounded-xl p-3 border border-slate-700 relative overflow-hidden">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">Você</h3>
+                        <div class="w-12 h-12 mx-auto mb-2 bg-slate-700/50 rounded-full flex items-center justify-center" id="res-p-icon"></div>
+                        
+                        <!-- Restored Stats -->
+                        <div class="space-y-1 text-[10px] text-left border-t border-slate-700/50 pt-2 mt-2">
+                            <div class="flex justify-between"><span>Base:</span> <span id="res-p-base" class="font-mono text-white">0</span></div>
+                            <div class="flex justify-between text-slate-500" id="res-p-arena"><span>Arena:</span> <span>--</span></div>
+                            <div class="flex justify-between text-slate-500" id="res-p-color"><span>Cor:</span> <span>--</span></div>
+                        </div>
+
+                        <div class="mt-2 pt-2 border-t border-slate-700 text-xl font-black text-green-400" id="res-p-final">0</div>
+                    </div>
+                    <div class="bg-slate-800 rounded-xl p-3 border border-slate-700 relative overflow-hidden">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">CPU</h3>
+                        <div class="w-12 h-12 mx-auto mb-2 bg-slate-700/50 rounded-full flex items-center justify-center" id="res-c-icon"></div>
+                        
+                        <!-- Restored Stats -->
+                        <div class="space-y-1 text-[10px] text-left border-t border-slate-700/50 pt-2 mt-2">
+                            <div class="flex justify-between"><span>Base:</span> <span id="res-c-base" class="font-mono text-white">0</span></div>
+                            <div class="flex justify-between text-slate-500" id="res-c-arena"><span>Arena:</span> <span>--</span></div>
+                            <div class="flex justify-between text-slate-500" id="res-c-color"><span>Cor:</span> <span>--</span></div>
+                        </div>
+
+                        <div class="mt-2 text-xl font-black text-red-400" id="res-c-final">0</div>
+                    </div>
+                </div>
+
+                <p id="result-reason" class="text-slate-300 text-sm font-bold leading-relaxed mb-6">---</p>
+                <button onclick="resetGame()" class="w-full py-4 bg-yellow-500 hover:bg-yellow-400 text-black font-black uppercase rounded-xl shadow-lg active:scale-95 transition-transform">Jogar Novamente</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WALLET MODAL -->
+    <div id="wallet-modal" class="fixed inset-0 z-[70] modal-base modal-hidden bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 w-full max-w-sm rounded-3xl border border-slate-700 p-6 shadow-2xl relative">
+            <button onclick="toggleWalletModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white"><i class="fas fa-times"></i></button>
+            
+            <h2 class="text-xl font-display text-white uppercase text-center mb-6">Carteira Digital</h2>
+            
+            <div class="bg-slate-800 p-4 rounded-xl mb-6 text-center border border-slate-700">
+                <div class="text-xs text-slate-400 uppercase">Saldo Disponível</div>
+                <div class="text-3xl font-mono font-bold text-yellow-400 coin-icon mt-2" id="wallet-balance-display">1000 RC</div>
+                <div class="text-[10px] text-slate-500 mt-1">≈ $10.00 USD</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 mb-4">
+                <button onclick="simDeposit()" class="bg-green-600 hover:bg-green-500 text-white py-3 rounded-xl font-bold transition-colors">
+                    <i class="fas fa-arrow-down mr-2"></i>Depositar
+                </button>
+                <button onclick="alert('Funcionalidade de Saque em breve!')" class="bg-slate-700 hover:bg-slate-600 text-white py-3 rounded-xl font-bold transition-colors">
+                    <i class="fas fa-arrow-up mr-2"></i>Sacar
+                </button>
+            </div>
+            
+            <div class="text-center text-[10px] text-slate-500">
+                Taxa de Câmbio: $1 USD = 100 RC
+            </div>
+        </div>
+    </div>
+
+    <!-- RANK MODAL -->
+    <div id="rank-modal" class="fixed inset-0 z-[60] modal-base modal-hidden bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 w-full max-w-md h-[80vh] rounded-3xl border border-slate-700 flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-800/50">
+                <h2 class="text-xl font-display text-yellow-500 uppercase">Histórico</h2>
+                <button onclick="toggleRankModal()" class="text-slate-400 hover:text-white"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <div class="grid grid-cols-3 gap-3 mb-6">
+                    <div class="bg-slate-800 p-3 rounded-xl text-center border border-slate-700"><div class="text-[10px] text-slate-400 uppercase font-bold">Jogos</div><div id="stat-matches" class="text-xl font-bold text-white">0</div></div>
+                    <div class="bg-slate-800 p-3 rounded-xl text-center border border-slate-700"><div class="text-[10px] text-slate-400 uppercase font-bold">Vitórias</div><div id="stat-wins" class="text-xl font-bold text-green-400">0</div></div>
+                    <div class="bg-slate-800 p-3 rounded-xl text-center border border-slate-700"><div class="text-[10px] text-slate-400 uppercase font-bold">Win Rate</div><div id="stat-rate" class="text-xl font-bold text-yellow-400">0%</div></div>
+                </div>
+                <div id="history-list" class="flex flex-col gap-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="fixed inset-0 z-[70] modal-base modal-hidden bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 w-full max-w-xs rounded-3xl border border-slate-700 p-6 shadow-2xl">
+            <h2 class="text-xl font-display text-white uppercase text-center mb-6">Configurações</h2>
+            <div class="flex items-center justify-between mb-6 bg-slate-800 p-4 rounded-xl">
+                <span class="text-slate-300 font-bold"><i class="fas fa-volume-up mr-2"></i>Sons</span>
+                <button id="btn-sound-toggle" onclick="toggleSound()" class="w-12 h-6 bg-green-500 rounded-full relative transition-colors duration-300"><div class="w-5 h-5 bg-white rounded-full absolute top-0.5 left-6 transition-all duration-300 shadow-md"></div></button>
+            </div>
+            <button onclick="clearData()" class="w-full py-3 bg-red-900/50 border border-red-700 text-red-400 font-bold rounded-xl mb-4 hover:bg-red-900 transition-colors"><i class="fas fa-trash mr-2"></i> Resetar Conta</button>
+            <button onclick="toggleSettingsModal()" class="w-full py-3 bg-slate-800 text-white font-bold rounded-xl">Fechar</button>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- AUDIO ENGINE ---
+        const AudioEngine = {
+            ctx: null, isMuted: false,
+            init: function() { if(!this.ctx) { const AC = window.AudioContext||window.webkitAudioContext; this.ctx = new AC(); } if(this.ctx.state==='suspended') this.ctx.resume(); },
+            playTone: function(f,t,d,v=0.1) { if(this.isMuted||!this.ctx)return; const o=this.ctx.createOscillator(),g=this.ctx.createGain(); o.type=t;o.frequency.setValueAtTime(f,this.ctx.currentTime);g.gain.setValueAtTime(v,this.ctx.currentTime);g.gain.exponentialRampToValueAtTime(0.01,this.ctx.currentTime+d);o.connect(g);g.connect(this.ctx.destination);o.start();o.stop(this.ctx.currentTime+d); },
+            playAttack: function() { this.playTone(300,'triangle',0.1,0.1); setTimeout(()=>this.playTone(200,'triangle',0.1,0.1),50); },
+            playHit: function() { this.playTone(100,'square',0.15,0.2); },
+            playCrit: function() { this.playTone(800,'sawtooth',0.1,0.1); setTimeout(()=>this.playTone(600,'square',0.2,0.2),50); },
+            playWin: function() { let n=this.ctx.currentTime; [261,329,392,523].forEach((f,i)=>setTimeout(()=>this.playTone(f,'square',0.3,0.1),i*150)); },
+            playLoss: function() { [400,380,360,340].forEach((f,i)=>setTimeout(()=>this.playTone(f,'sawtooth',0.4,0.15),i*300)); },
+            playClick: function() { this.playTone(800,'sine',0.05,0.05); }
+        };
+
+        // --- GAME DATA ---
+        const ELEMENTS = {
+            fire: { id: 'fire', name: 'Vulcan', base: 100, icon: '🔥', tailColor1: '#ff4500', tailColor2: '#ffcc00', desc: 'Atk Max' },
+            earth: { id: 'earth', name: 'Rochus', base: 95, icon: '🏔️', tailColor1: '#556b2f', tailColor2: '#8bc34a', desc: 'Defesa' },
+            water: { id: 'water', name: 'Hydro', base: 90, icon: '🌊', tailColor1: '#00bfff', tailColor2: '#e0ffff', desc: 'Tático' },
+            air: { id: 'air', name: 'Zephyr', base: 85, icon: '🌪️', tailColor1: '#b0bec5', tailColor2: '#ffffff', desc: 'Veloz' }
+        };
+        const COLORS = {
+            red: { id: 'red', hex: '#dc2626', dark: '#7f1d1d', name: 'Rubro' },
+            blue: { id: 'blue', hex: '#2563eb', dark: '#1e3a8a', name: 'Oceânico' },
+            green: { id: 'green', hex: '#16a34a', dark: '#14532d', name: 'Silvestre' },
+            yellow: { id: 'yellow', hex: '#ca8a04', dark: '#713f12', name: 'Solar' }
+        };
+        const ARENAS = [
+            { id: 'earth', name: 'Caverna', class: 'arena-earth', bonusElement: 'earth', icon: '🏔️' },
+            { id: 'water', name: 'Lagoa', class: 'arena-water', bonusElement: 'water', icon: '🌊' },
+            { id: 'air', name: 'Pico Alto', class: 'arena-air', bonusElement: 'air', icon: '🌪️' },
+            { id: 'fire', name: 'Cratera', class: 'arena-volcano', bonusElement: 'fire', icon: '🔥' }
+        ];
+
+        // --- STATE & ECONOMY ---
+        const STORAGE_KEY = 'rinha_evo_v3_eco';
+        let gameData = { matches: [], wins: 0, losses: 0, balance: 1000, settings: { mute: false } };
+        let player = { element: null, color: null };
+        let cpu = { element: null, color: null };
+        let currentArena = null;
+        let currentBet = 100; // Default bet
+
+        function loadGameData() {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if(stored) gameData = JSON.parse(stored);
+            if(!gameData.settings) gameData.settings = { mute: false };
+            if(gameData.balance === undefined) gameData.balance = 1000;
+            
+            AudioEngine.isMuted = gameData.settings.mute;
+            updateSettingsUI();
+            updateBalanceUI();
+            updateRankUI();
+            selectBet(100); // UI Reset
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(gameData));
+            updateBalanceUI();
+            updateRankUI();
+        }
+
+        function updateBalanceUI() {
+            const headerBal = document.getElementById('header-balance');
+            const walletBal = document.getElementById('wallet-balance-display');
+            if(headerBal) headerBal.innerText = `${gameData.balance} RC`;
+            if(walletBal) walletBal.innerText = `${gameData.balance} RC`;
+        }
+
+        function selectBet(amount) {
+            currentBet = amount;
+            AudioEngine.playClick();
+            [50, 100, 500].forEach(val => {
+                const btn = document.getElementById(`btn-bet-${val}`);
+                if(btn) {
+                    if(val === amount) {
+                        btn.classList.add('border-yellow-500', 'bg-white/10');
+                        btn.classList.remove('border-slate-700');
+                    } else {
+                        btn.classList.remove('border-yellow-500', 'bg-white/10');
+                        btn.classList.add('border-slate-700');
+                    }
+                }
+            });
+        }
+
+        function checkBalanceAndStart() {
+            if(gameData.balance < currentBet) {
+                alert("Saldo insuficiente! Recarregue sua carteira.");
+                toggleWalletModal();
+                return;
+            }
+            // Deduct immediately
+            gameData.balance -= currentBet;
+            showFloatingText(document.getElementById('btn-start'), `-${currentBet}`, 'center', false);
+            saveData();
+            startRouletteSequence();
+        }
+
+        function simDeposit() {
+            const amount = 500; // $5 USD
+            gameData.balance += amount;
+            saveData();
+            alert(`Depósito de $5.00 USD confirmado! +${amount} RC adicionados.`);
+            toggleWalletModal();
+        }
+
+        function saveMatchResult(win, pEl, pCol) {
+            let resString = 'draw';
+            let financial = 0;
+
+            if (win === true) { 
+                resString = 'win'; 
+                gameData.wins++;
+                // Win: Return Bet + 80% Profit = 180%
+                const winAmount = Math.floor(currentBet * 1.8);
+                gameData.balance += winAmount;
+                financial = winAmount - currentBet; // Net Profit for history log
+            } else if (win === false) { 
+                resString = 'loss'; 
+                gameData.losses++;
+                financial = -currentBet;
+            } else {
+                // Draw: Refund 100%
+                gameData.balance += currentBet;
+                financial = 0;
+            }
+            
+            gameData.matches.unshift({ 
+                result: resString, 
+                element: pEl, 
+                color: pCol, 
+                financial: financial,
+                bet: currentBet,
+                date: new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) 
+            });
+            if(gameData.matches.length > 20) gameData.matches.pop();
+            saveData();
+        }
+
+        // --- UI & MODALS ---
+        function toggleWalletModal() { toggleModal('wallet-modal'); AudioEngine.playClick(); }
+        function toggleSettingsModal() { toggleModal('settings-modal'); AudioEngine.playClick(); }
+        function toggleRankModal() { toggleModal('rank-modal'); AudioEngine.playClick(); }
+        function toggleInfo() { document.getElementById('counter-info').classList.toggle('hidden'); AudioEngine.playClick(); }
+
+        function toggleModal(id) {
+            const modal = document.getElementById(id);
+            if (modal.classList.contains('modal-visible')) {
+                modal.classList.remove('modal-visible'); modal.classList.add('modal-hidden');
+                setTimeout(() => modal.classList.add('hidden'), 300);
+            } else {
+                modal.classList.remove('hidden');
+                setTimeout(() => { modal.classList.remove('modal-hidden'); modal.classList.add('modal-visible'); }, 10);
+            }
+        }
+
+        function clearData() {
+            if(confirm("Zerar tudo (saldo volta para 1000)?")) {
+                gameData = { matches: [], wins: 0, losses: 0, balance: 1000, settings: { mute: AudioEngine.isMuted } };
+                saveData();
+                toggleSettingsModal();
+                selectBet(100);
+            }
+        }
+
+        function toggleSound() {
+            gameData.settings.mute = !gameData.settings.mute;
+            AudioEngine.isMuted = gameData.settings.mute;
+            saveData();
+            updateSettingsUI();
+        }
+
+        function updateSettingsUI() {
+            const btn = document.getElementById('btn-sound-toggle');
+            const knob = btn.firstElementChild;
+            if (gameData.settings.mute) {
+                btn.className = "w-12 h-6 bg-slate-600 rounded-full relative transition-colors duration-300";
+                knob.className = "w-5 h-5 bg-slate-400 rounded-full absolute top-0.5 left-0.5 transition-all duration-300 shadow-md";
+            } else {
+                btn.className = "w-12 h-6 bg-green-500 rounded-full relative transition-colors duration-300";
+                knob.className = "w-5 h-5 bg-white rounded-full absolute top-0.5 left-6 transition-all duration-300 shadow-md";
+            }
+        }
+
+        function selectElement(el) {
+            AudioEngine.init(); AudioEngine.playClick();
+            player.element = el;
+            document.querySelectorAll('[id^="btn-"]').forEach(b => { if(!b.id.includes('bet')) { b.classList.remove('btn-glass-selected', 'border-yellow-500'); b.classList.add('opacity-70'); }});
+            document.getElementById(`btn-${el}`).classList.add('btn-glass-selected', 'border-yellow-500');
+            document.getElementById(`btn-${el}`).classList.remove('opacity-70');
+            updatePreview();
+        }
+
+        function selectColor(col) {
+            AudioEngine.init(); AudioEngine.playClick();
+            player.color = col;
+            document.querySelectorAll('[id^="btn-color-"]').forEach(b => { b.classList.remove('ring-4', 'ring-white', 'scale-110'); b.classList.add('opacity-60'); });
+            document.getElementById(`btn-color-${col}`).classList.add('ring-4', 'ring-white', 'scale-110');
+            document.getElementById(`btn-color-${col}`).classList.remove('opacity-60');
+            updatePreview();
+        }
+
+        function updatePreview() {
+            if (player.element) {
+                const previewColor = player.color ? player.color : 'default'; 
+                renderAvatar('selection-preview', player.element, previewColor === 'default' ? null : previewColor);
+                const elData = ELEMENTS[player.element];
+                document.getElementById('preview-name').innerText = elData.name;
+                document.getElementById('preview-stat-base').innerText = `FORÇA: ${elData.base}`;
+                document.getElementById('preview-stat-type').innerText = `TIPO: ${elData.desc}`;
+            }
+            if (player.element && player.color) {
+                const btn = document.getElementById('btn-start');
+                btn.disabled = false; btn.innerText = "PROCURAR OPONENTE";
+                btn.classList.remove('bg-slate-800', 'text-slate-500', 'cursor-not-allowed', 'border-slate-950');
+                btn.classList.add('bg-gradient-to-r', 'from-yellow-500', 'to-orange-600', 'text-white', 'border-yellow-700', 'animate-pulse');
+            }
+        }
+
+        // --- GAMEPLAY ---
+        function startRouletteSequence() {
+            const elKeys = Object.keys(ELEMENTS); const colKeys = Object.keys(COLORS);
+            cpu.element = elKeys[Math.floor(Math.random() * elKeys.length)];
+            cpu.color = colKeys[Math.floor(Math.random() * colKeys.length)];
+            currentArena = ARENAS[Math.floor(Math.random() * ARENAS.length)];
+            
+            document.getElementById('screen-selection').classList.add('hidden');
+            document.getElementById('screen-battle').classList.remove('hidden');
+            document.getElementById('battle-stage').style.opacity = '0';
+            document.getElementById('roulette-overlay').style.display = 'flex';
+            document.getElementById('roulette-overlay').style.opacity = '1';
+            
+            const rName = document.getElementById('roulette-name');
+            const rIcon = document.getElementById('roulette-icon');
+            const bg = document.getElementById('arena-bg');
+            let iterations = 0;
+            const interval = setInterval(() => {
+                const rnd = ARENAS[Math.floor(Math.random() * ARENAS.length)];
+                rName.innerText = rnd.name; rIcon.innerText = rnd.icon;
+                bg.className = `absolute inset-0 z-0 transition-colors duration-100 opacity-80 ${rnd.class}`;
+                iterations++;
+                if(iterations % 4 === 0) AudioEngine.playTone(150, 'square', 0.05, 0.05);
+                if (iterations >= 20) { clearInterval(interval); finalizeRoulette(); }
+            }, 100);
+        }
+
+        function finalizeRoulette() {
+            AudioEngine.playTone(400, 'square', 0.2, 0.1);
+            const rName = document.getElementById('roulette-name');
+            const rIcon = document.getElementById('roulette-icon');
+            const bg = document.getElementById('arena-bg');
+            rName.innerText = currentArena.name; rIcon.innerText = currentArena.icon;
+            rName.classList.add('scale-125', 'text-yellow-400');
+            bg.className = `absolute inset-0 z-0 transition-colors duration-300 opacity-80 ${currentArena.class}`;
+            document.getElementById('roulette-flash').classList.add('anim-flash');
+            
+            document.getElementById('arena-icon').innerText = currentArena.icon;
+            document.getElementById('arena-name').innerText = currentArena.name;
+            const bEl = ELEMENTS[currentArena.bonusElement];
+            document.getElementById('arena-bonus-desc').innerText = `Bonus: ${bEl.name}`;
+            
+            setTimeout(() => { document.getElementById('roulette-overlay').style.opacity = '0'; setTimeout(() => { document.getElementById('roulette-overlay').style.display = 'none'; }, 500); startGame(); }, 1500);
+        }
+
+        function startGame() {
+            renderAvatar('player', player.element, player.color);
+            renderAvatar('cpu', cpu.element, cpu.color);
+            document.getElementById('player-name-display').innerText = ELEMENTS[player.element].name;
+            document.getElementById('cpu-name-display').innerText = ELEMENTS[cpu.element].name;
+            document.getElementById('p-hp-bar').style.width = '100%'; document.getElementById('c-hp-bar').style.width = '100%';
+            document.getElementById('battle-stage').style.opacity = '1';
+            setTimeout(battleSequence, 1000);
+        }
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        async function battleSequence() {
+            const pData = ELEMENTS[player.element]; const cData = ELEMENTS[cpu.element];
+            let pScore = pData.base; let cScore = cData.base;
+            let report = { arena: currentArena.name, p: { base: pData.base, arena: false, color: false, final: 0 }, c: { base: cData.base, arena: false, color: false, final: 0 } };
+            let pModIcon = ""; let cModIcon = "";
+
+            if (player.element === currentArena.bonusElement) { pScore *= 1.25; pModIcon += "🏟️ "; report.p.arena = true; }
+            if (cpu.element === currentArena.bonusElement) { cScore *= 1.25; cModIcon += "🏟️ "; report.c.arena = true; }
+            const isCounter = (a, b) => (a==='red' && b==='blue') || (a==='blue' && b==='green') || (a==='green' && b==='yellow') || (a==='yellow' && b==='red');
+            if (isCounter(player.color, cpu.color)) { pScore *= 1.3; pModIcon += "🎨"; report.p.color = true; }
+            if (isCounter(cpu.color, player.color)) { cScore *= 1.3; cModIcon += "🎨"; report.c.color = true; }
+            pScore = Math.round(pScore); cScore = Math.round(cScore);
+            report.p.final = pScore; report.c.final = cScore;
+            document.getElementById('player-modifiers').innerHTML = `<span class="text-xs">${pModIcon}</span>`;
+            document.getElementById('cpu-modifiers').innerHTML = `<span class="text-xs">${cModIcon}</span>`;
+
+            const rounds = 8;
+            for(let i=1; i<=rounds; i++) {
+                let critP = Math.random() > 0.8; let critC = Math.random() > 0.8;
+                let baseDmg = 10;
+                let dmgP = baseDmg + (cScore > pScore ? 5 : 0) + (critC ? 10 : 0);
+                let dmgC = baseDmg + (pScore > cScore ? 5 : 0) + (critP ? 10 : 0);
+
+                if (i === rounds) {
+                    if (pScore > cScore) dmgC = 100; else if (cScore > pScore) dmgP = 100;
+                    else { dmgP = 20; dmgC = 20; }
+                }
+
+                const pAv = document.getElementById('player-avatar'); const cAv = document.getElementById('cpu-avatar');
+                
+                pAv.classList.add('anim-atk-l'); AudioEngine.playAttack(); await sleep(100);
+                cAv.classList.add('anim-hit'); if(critP) AudioEngine.playCrit(); else AudioEngine.playHit();
+                showFloatingText(cAv, `-${dmgC}`, 'right', critP); updateHealth('c-hp-bar', dmgC);
+                await sleep(250); pAv.classList.remove('anim-atk-l'); cAv.classList.remove('anim-hit'); await sleep(200);
+
+                cAv.classList.add('anim-atk-r'); AudioEngine.playAttack(); await sleep(100);
+                pAv.classList.add('anim-hit'); if(critC) AudioEngine.playCrit(); else AudioEngine.playHit();
+                showFloatingText(pAv, `-${dmgP}`, 'left', critC); updateHealth('p-hp-bar', dmgP);
+                await sleep(250); cAv.classList.remove('anim-atk-r'); pAv.classList.remove('anim-hit'); await sleep(400);
+            }
+
+            const pAv = document.getElementById('player-avatar'); const cAv = document.getElementById('cpu-avatar');
+            let playerWon = null;
+
+            if (pScore > cScore) {
+                playerWon = true; pAv.classList.add('anim-winner-l'); cAv.classList.add('anim-ko-r'); showDeadEyes(cAv); AudioEngine.playWin();
+            } else if (cScore > pScore) {
+                playerWon = false; cAv.classList.add('anim-winner-r'); pAv.classList.add('anim-ko-l'); showDeadEyes(pAv); AudioEngine.playLoss();
+            } else {
+                pAv.classList.add('anim-dizzy-l'); cAv.classList.add('anim-dizzy-r');
+            }
+
+            saveMatchResult(playerWon, player.element, player.color);
+            await sleep(3000);
+            showDetailedResult(playerWon, report);
+        }
+
+        function showDetailedResult(win, report) {
+            const overlay = document.getElementById('result-overlay');
+            const card = document.getElementById('result-card');
+            
+            document.getElementById('result-title').innerText = win ? "VITÓRIA!" : (win === null ? "EMPATE!" : "DERROTA");
+            document.getElementById('result-title').className = `text-4xl font-black mb-2 uppercase italic tracking-tighter ${win ? 'text-green-400' : (win === null ? 'text-yellow-400' : 'text-red-500')}`;
+            document.getElementById('result-icon').innerText = win ? "🏆" : (win === null ? "⚠️" : "☠️");
+            document.getElementById('res-arena-name').innerText = report.arena;
+
+            // Finance Display
+            const finDiv = document.getElementById('financial-result');
+            const finDet = document.getElementById('financial-detail');
+            if (win) {
+                finDiv.innerText = `+${Math.floor(currentBet * 1.8)} RC`;
+                finDiv.className = "text-3xl font-mono font-bold text-green-400 mt-1";
+                finDet.innerText = `Aposta: ${currentBet} | Prêmio: ${Math.floor(currentBet * 1.8)} (Lucro +${Math.floor(currentBet * 0.8)})`;
+            } else if (win === false) {
+                finDiv.innerText = `-${currentBet} RC`;
+                finDiv.className = "text-3xl font-mono font-bold text-red-400 mt-1";
+                finDet.innerText = `Aposta perdida.`;
+            } else {
+                finDiv.innerText = `+${currentBet} RC`;
+                finDiv.className = "text-3xl font-mono font-bold text-yellow-400 mt-1";
+                finDet.innerText = `Aposta devolvida.`;
+            }
+
+            // Stats Update Safe Check
+            const updateText = (id, val) => {
+                const el = document.getElementById(id);
+                if(el) el.innerText = val;
+            };
+            const updateHtml = (id, val) => {
+                const el = document.getElementById(id);
+                if(el) el.innerHTML = val;
+            };
+
+            updateText('res-p-base', report.p.base);
+            updateText('res-p-final', report.p.final);
+            const dash = '<i class="fas fa-minus-circle text-slate-600"></i>';
+            updateHtml('res-p-arena', `<span>Arena:</span> ${report.p.arena ? '<span class="text-green-400 font-bold">+25%</span>' : dash}`);
+            updateHtml('res-p-color', `<span>Cor:</span> ${report.p.color ? '<span class="text-green-400 font-bold">+30%</span>' : dash}`);
+            
+            const pIcon = document.getElementById('res-p-icon');
+            if(pIcon) { pIcon.innerHTML = ''; renderAvatar('res-p-icon', player.element, player.color); }
+
+            updateText('res-c-base', report.c.base);
+            updateText('res-c-final', report.c.final);
+            updateHtml('res-c-arena', `<span>Arena:</span> ${report.c.arena ? '<span class="text-green-400 font-bold">+25%</span>' : dash}`);
+            updateHtml('res-c-color', `<span>Cor:</span> ${report.c.color ? '<span class="text-green-400 font-bold">+30%</span>' : dash}`);
+            
+            const cIcon = document.getElementById('res-c-icon');
+            if(cIcon) { cIcon.innerHTML = ''; renderAvatar('res-c-icon', cpu.element, cpu.color); }
+
+            const reasonEl = document.getElementById('result-reason');
+            if (win) {
+                if(report.p.arena && report.p.color) reasonEl.innerText = "MASSACRE! Domínio total da arena e estratégia.";
+                else if(report.p.color) reasonEl.innerText = "Sua cor anulou a estratégia inimiga.";
+                else if(report.p.arena) reasonEl.innerText = "Você usou o terreno a seu favor.";
+                else reasonEl.innerText = "Sua força bruta garantiu a vitória.";
+            } else if (win === false) {
+                if(report.c.arena && report.c.color) reasonEl.innerText = "Você foi destruído taticamente.";
+                else if(report.c.color) reasonEl.innerText = "A cor do inimigo counterou a sua.";
+                else reasonEl.innerText = "O inimigo era mais forte neste terreno.";
+            } else {
+                reasonEl.innerText = "Forças idênticas! Ninguém venceu.";
+            }
+
+            overlay.classList.remove('hidden');
+            setTimeout(() => { card.classList.remove('scale-90', 'opacity-0'); card.classList.add('scale-100', 'opacity-100'); }, 50);
+            AudioEngine.playClick();
+        }
+
+        function resetGame() {
+            document.getElementById('screen-battle').classList.add('hidden');
+            document.getElementById('screen-selection').classList.remove('hidden');
+            document.getElementById('result-overlay').classList.add('hidden');
+            document.getElementById('result-card').classList.add('scale-90', 'opacity-0');
+            const pAv = document.getElementById('player-avatar'); const cAv = document.getElementById('cpu-avatar');
+            pAv.classList.remove('anim-winner-l', 'anim-ko-l', 'anim-dizzy-l'); cAv.classList.remove('anim-winner-r', 'anim-ko-r', 'anim-dizzy-r');
+            pAv.style.transform = ''; cAv.style.transform = '';
+            document.getElementById('roulette-flash').classList.remove('anim-flash');
+            document.getElementById('roulette-name').classList.remove('scale-125', 'text-yellow-400');
+            AudioEngine.playClick();
+        }
+
+        // --- HELPERS ---
+        function updateRankUI() {
+            const listEl = document.getElementById('history-list');
+            listEl.innerHTML = '';
+            if(gameData.matches.length === 0) { listEl.innerHTML = '<p class="text-center text-slate-600 text-sm py-4">Sem histórico.</p>'; }
+            
+            let totalProfit = 0;
+            gameData.matches.forEach(m => {
+                const isWin = m.result === 'win'; const isDraw = m.result === 'draw';
+                const elIcon = ELEMENTS[m.element].icon; const colHex = COLORS[m.color].hex;
+                const borderClass = isWin ? 'border-green-500' : (isDraw ? 'border-yellow-500' : 'border-red-500');
+                const profitText = m.financial > 0 ? `+${m.financial}` : `${m.financial}`;
+                const profitClass = m.financial > 0 ? 'text-green-400' : (m.financial < 0 ? 'text-red-400' : 'text-yellow-400');
+                
+                const html = `<div class="bg-slate-800 p-3 rounded-lg flex items-center justify-between border-l-4 ${borderClass}">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center bg-slate-700" style="border: 2px solid ${colHex}">${elIcon}</div>
+                        <div><div class="text-sm font-bold text-white">${isWin?'Vitória':(isDraw?'Empate':'Derrota')}</div><div class="text-[10px] text-slate-500">${m.date}</div></div>
+                    </div>
+                    <span class="text-sm font-mono font-bold ${profitClass}">${profitText} RC</span>
+                </div>`;
+                listEl.insertAdjacentHTML('beforeend', html);
+                totalProfit += m.financial || 0;
+            });
+            
+            document.getElementById('stat-matches').innerText = gameData.matches.length; // Simplified for recent history
+            document.getElementById('stat-wins').innerText = gameData.wins;
+            document.getElementById('stat-rate').innerText = `${totalProfit > 0 ? '+' : ''}${totalProfit} RC`; // Reusing rate block for profit
+            document.getElementById('stat-rate').previousElementSibling.innerText = "Lucro Recente";
+        }
+
+        function showFloatingText(el, text, side, isCrit) {
+            const div = document.createElement('div');
+            div.className = isCrit ? 'damage-number damage-crit' : 'damage-number';
+            div.innerText = text + (isCrit ? '!' : '');
+            if(side === 'center') { 
+                div.style.left = '50%'; div.style.top = '50%'; div.style.transform = 'translate(-50%, -50%)'; 
+            } else {
+                if (side === 'left') { div.style.left = '10%'; div.style.top = '10%'; } else { div.style.right = '10%'; div.style.top = '10%'; }
+            }
+            el.appendChild(div);
+            setTimeout(() => div.remove(), 800);
+        }
+
+        function showDeadEyes(container) {
+            const svg = container.querySelector('svg');
+            if(svg) {
+                const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                group.setAttribute("transform", "translate(140, 50)");
+                group.innerHTML = `<line x1="15" y1="30" x2="25" y2="40" stroke="black" stroke-width="4" stroke-linecap="round" /><line x1="25" y1="30" x2="15" y2="40" stroke="black" stroke-width="4" stroke-linecap="round" />`;
+                svg.querySelector('g').appendChild(group);
+            }
+        }
+
+        function updateHealth(id, dmg) {
+            const bar = document.getElementById(id);
+            let w = parseFloat(bar.style.width) || 100;
+            w = Math.max(0, w - dmg);
+            bar.style.width = w + '%';
+            if (w < 30) bar.classList.add('bg-red-600');
+        }
+
+        function renderAvatar(containerId, type, colorKey) {
+            let container = document.getElementById(containerId + '-avatar');
+            if (!container) container = document.getElementById(containerId);
+            if(!container) return;
+            container.innerHTML = '';
+            let bodyColor = '#cbd5e1'; let darkColor = '#64748b';
+            if (colorKey && COLORS[colorKey]) { bodyColor = COLORS[colorKey].hex; darkColor = COLORS[colorKey].dark; }
+            const elData = ELEMENTS[type];
+            const tailFill1 = elData.tailColor1; const tailFill2 = elData.tailColor2;
+            let tailPath = ""; let anim = "";
+            if (type === 'fire') {
+                tailPath = `<path d="M60,180 C30,140 10,80 70,60 C80,30 110,10 140,50 C160,10 200,30 180,90 C220,80 230,130 190,160 L140,190 Z" fill="url(#gradTail-${containerId})" filter="url(#glow-${containerId})"/>`;
+                anim = `<animate attributeName="d" dur="0.2s" repeatCount="indefinite" values="M60,180 C30,140 10,80 70,60 C80,30 110,10 140,50 C160,10 200,30 180,90 C220,80 230,130 190,160 L140,190 Z; M60,180 C35,145 15,85 75,65 C85,35 115,15 140,50 C160,15 200,35 185,95 C220,85 230,130 190,160 L140,190 Z; M60,180 C30,140 10,80 70,60 C80,30 110,10 140,50 C160,10 200,30 180,90 C220,80 230,130 190,160 L140,190 Z"/>`;
+            } else if (type === 'water') {
+                tailPath = `<path d="M50,180 C30,120 80,120 60,80 C50,40 100,50 120,20 C140,60 180,40 180,100 C180,150 160,160 140,190 Z" fill="url(#gradTail-${containerId})" stroke="${darkColor}" stroke-width="2"/>`;
+                anim = `<animateTransform attributeName="transform" type="skewX" values="0;3;0" dur="2s" repeatCount="indefinite" />`;
+            } else if (type === 'earth') {
+                 tailPath = `<path d="M60,180 L40,120 L70,100 L80,50 L120,80 L150,40 L160,100 L140,190 Z" fill="${tailFill1}" stroke="#2e2e2e" stroke-width="2"/>`;
+            } else if (type === 'air') {
+                tailPath = `<path d="M80,180 C40,160 20,120 60,100 C40,60 80,40 100,70 C120,30 160,40 150,90 C180,100 170,150 140,180 Z" fill="${tailFill1}" opacity="0.8"/>`;
+                anim = `<animateTransform attributeName="transform" type="translate" values="0,0; 0,-5; 0,0" dur="3s" repeatCount="indefinite" />`;
+            }
+            const svg = `
+            <svg width="100%" height="100%" viewBox="0 0 300 300">
+                <defs>
+                    <linearGradient id="gradBody-${containerId}" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" style="stop-color:${bodyColor};stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:${darkColor};stop-opacity:1" />
+                    </linearGradient>
+                    <linearGradient id="gradTail-${containerId}" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:${tailFill1};stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:${tailFill2};stop-opacity:1" />
+                    </linearGradient>
+                    <filter id="glow-${containerId}">
+                         <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                         <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                    </filter>
+                </defs>
+                <g>
+                    ${anim ? `<g>${tailPath}${anim}</g>` : tailPath}
+                    <path d="M100,100 C80,80 130,50 160,60 C190,70 210,110 190,160 C170,210 130,220 90,200 C70,180 60,140 100,100" fill="url(#gradBody-${containerId})" stroke="#1e293b" stroke-width="2"/>
+                    <path d="M120,130 C120,130 170,110 180,160 C150,180 130,160 120,130" fill="${darkColor}" stroke="#1e293b" stroke-width="2"/>
+                    <g transform="translate(140, 50)">
+                        <path d="M0,30 C-10,0 20,-10 30,10 C40,-5 60,20 40,40" fill="#dc2626" stroke="black" stroke-width="2"/>
+                        <circle cx="20" cy="35" r="30" fill="url(#gradBody-${containerId})" stroke="#1e293b" stroke-width="2"/>
+                        <path d="M45,30 L65,35 L45,45 Z" fill="#ffd700" stroke="black" stroke-width="1"/>
+                        <path d="M25,25 L40,30" stroke="black" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="30" cy="35" r="4" fill="black"/>
+                    </g>
+                    <path d="M120,210 L120,250 L100,260 M120,250 L140,260" stroke="#ffd700" stroke-width="6" stroke-linecap="round" fill="none"/>
+                    <path d="M160,200 L160,240 L140,250 M160,240 L180,250" stroke="#ffd700" stroke-width="6" stroke-linecap="round" fill="none"/>
+                </g>
+            </svg>
+            `;
+            container.innerHTML = svg;
+        }
+
+        // Init
+        loadGameData();
+    </script>
+</body>
+</html>
